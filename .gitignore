@@ -1,0 +1,4 @@
+# Local build artifacts (downloaded for sharing, not source)
+dist/
+*.ipa
+*.deb
