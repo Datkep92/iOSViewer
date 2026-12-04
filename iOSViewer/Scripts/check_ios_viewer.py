@@ -130,7 +130,8 @@ for needle in ("PasteableTextField", "canPerformAction", "UIResponderStandardEdi
                "UIResponderStandardEditActions.copy"):
     check(needle in pasteable, f"Ô nhập thiếu hỗ trợ dán/sao chép: {needle}")
 for needle in ("PasteableTextField()", "inputAccessoryView", "UIPasteboard.general.string",
-               "field-paste", "field-copy", "insertText", "textFieldDidBeginEditing",
+               "UIPasteControl", "pasteConfiguration", "field-paste", "field-copy",
+               "textFieldDidBeginEditing",
                "title = \"CNViewer\"", "headerTitle.text = \"CNViewer\""):
     check(needle in uikit, f"Giao diện UIKit thiếu dán/copy hoặc tên CNViewer: {needle}")
 theme = read(IOS / "Sources/iOSViewerKit/iOSViewerTheme.swift")

@@ -17,14 +17,27 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
     private let hostController = ViewerHostController()
     private let idField = PasteableTextField()
     private let passwordField = PasteableTextField()
+    /// Nút Dán dùng UIPasteControl của iOS 16: hệ thống dán thẳng vào ô đang
+    /// nhập mà không hỏi quyền truy cập clipboard. Trước đây ứng dụng tự đọc
+    /// UIPasteboard nên iOS 16 chặn, bấm Dán không có tác dụng.
+    private lazy var pasteControl: UIPasteControl = {
+        let configuration = UIPasteControl.Configuration()
+        configuration.displayMode = .iconOnly
+        configuration.baseForegroundColor = ViewerTheme.text
+        configuration.baseBackgroundColor = .clear
+        let control = UIPasteControl(configuration: configuration)
+        control.accessibilityIdentifier = "field-paste"
+        control.accessibilityLabel = "Dán"
+        control.translatesAutoresizingMaskIntoConstraints = false
+        control.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        control.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        return control
+    }()
+
     /// Nút Dán/Sao chép nằm ngay trên bàn phím, dùng biểu tượng để mỗi nút chỉ chiếm một dòng.
     private lazy var fieldAccessory: UIToolbar = {
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
         bar.sizeToFit()
-        let paste = UIBarButtonItem(image: UIImage(systemName: "doc.on.clipboard"),
-                                    style: .plain, target: self, action: #selector(pasteTapped))
-        paste.accessibilityIdentifier = "field-paste"
-        paste.accessibilityLabel = "Dán"
         let copy = UIBarButtonItem(image: UIImage(systemName: "doc.on.doc"),
                                    style: .plain, target: self, action: #selector(copyTapped))
         copy.accessibilityIdentifier = "field-copy"
@@ -32,7 +45,7 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         let done = UIBarButtonItem(barButtonSystemItem: .done, target: self,
                                    action: #selector(fieldDoneTapped))
         done.accessibilityLabel = "Xong"
-        bar.items = [paste, copy, .flexibleSpace(), done]
+        bar.items = [UIBarButtonItem(customView: pasteControl), copy, .flexibleSpace(), done]
         return bar
     }()
     private weak var activeField: UITextField?
@@ -212,6 +225,13 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         passwordField.delegate = self
         passwordField.inputAccessoryView = fieldAccessory
         passwordField.accessibilityIdentifier = "session-password"
+
+        // Ô nhập chỉ nhận văn bản khi dán, để nút Dán của hệ thống (và menu giữ lâu)
+        // chuyển đúng nội dung vào ô mà không hỏi quyền clipboard.
+        let pasteTypes = [UTType.plainText.identifier, UTType.utf8PlainText.identifier,
+                          UTType.utf16PlainText.identifier, UTType.text.identifier]
+        idField.pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: pasteTypes)
+        passwordField.pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: pasteTypes)
 
         configureButton(connectButton, title: "Kết nối", identifier: "connect",
                         action: #selector(connectTapped), icon: "link")
@@ -515,6 +535,8 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
 
     public func textFieldDidBeginEditing(_ textField: UITextField) {
         activeField = textField
+        // Nút Dán của iOS 16 dán vào đúng ô đang nhập.
+        pasteControl.target = textField
     }
 
     public func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -525,14 +547,6 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
             connectTapped()
         }
         return true
-    }
-
-    /// Dán bằng nút biểu tượng trên bàn phím; dùng insertText để ô mật khẩu vẫn che nội dung.
-    @objc private func pasteTapped() {
-        guard let field = activeField, let text = UIPasteboard.general.string else { return }
-        field.becomeFirstResponder()
-        field.selectAll(nil)
-        field.insertText(text)
     }
 
     @objc private func copyTapped() {
