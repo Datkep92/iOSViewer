@@ -537,7 +537,7 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         let result = ClipboardReader.readText()
         guard let text = result.text else {
             appendLog("Dán không được: \(result.detail).")
-            presentPasteHelp(detail: result.detail)
+            presentPasteHelp(result: result)
             return
         }
         field.insertText(text)
@@ -545,14 +545,27 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         appendLog("Đã dán \(text.count) ký tự vào ô \(which) (\(result.detail)).")
     }
 
-    private func presentPasteHelp(detail: String) {
-        let message = """
-        CNViewer không đọc được nội dung trong bộ nhớ tạm: \(detail).
+    /// Hộp thoại nói đúng vì sao không dán được: bị iOS chặn thì hướng dẫn mở
+    /// quyền và chỉ ra cách dán bằng menu giữ lâu luôn dùng được; bộ nhớ tạm
+    /// trống thì bảo copy trước; không phải văn bản thì liệt kê loại.
+    private func presentPasteHelp(result: ClipboardReadResult) {
+        let message: String
+        switch result.kind {
+        case .blocked:
+            message = """
+            Trong bộ nhớ tạm có văn bản nhưng CNViewer không đọc được vì iOS đang chặn.
 
-        Cách xử: mở Cài đặt › CNViewer, đặt «Dán từ ứng dụng khác» thành «Cho phép»; \
-        nếu đang dùng ứng dụng quản lý clipboard (CopyVault, Hammer It…) thì tạm tắt \
-        nó rồi thử lại. Nội dung vẫn có thể gõ tay hoặc dán bằng menu giữ lâu.
-        """
+            Cách xử: mở Cài đặt › CNViewer › «Dán từ ứng dụng khác» › chọn «Cho phép», \
+            rồi quay lại bấm Dán. Nếu vẫn không được, tạm tắt ứng dụng quản lý \
+            clipboard (CopyVault…) rồi thử lại.
+
+            Cách khác luôn dùng được: giữ lâu vào ô nhập rồi chọn «Dán».
+            """
+        case .empty:
+            message = "Bộ nhớ tạm đang trống. Hãy copy ID hoặc mật khẩu trước rồi bấm Dán."
+        default:
+            message = "Trong bộ nhớ tạm \(result.detail)."
+        }
         let alert = UIAlertController(title: "Không dán được", message: message,
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Mở Cài đặt", style: .default) { _ in
