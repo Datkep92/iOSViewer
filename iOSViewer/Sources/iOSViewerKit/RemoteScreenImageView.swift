@@ -75,6 +75,8 @@ public final class RemoteScreenImageView: UIImageView {
         movePan.maximumNumberOfTouches = 1
         scrollPan.minimumNumberOfTouches = 2
         scrollPan.maximumNumberOfTouches = 2
+        scrollPan.delegate = self
+        pinch.delegate = self
 
         singleTap.require(toFail: doubleTap)
         singleTap.require(toFail: longPress)
@@ -236,6 +238,20 @@ public final class RemoteScreenImageView: UIImageView {
         }
     }
 
+    /// Cuộn do thanh cuộn trên màn hình: số nấc dương là cuộn lên (giống kéo hai ngón xuống).
+    public func sendScroll(notches: Int, horizontal: Bool = false) {
+        guard notches != 0 else { return }
+        let desktop = effectiveDesktopSize
+        guard desktop.width > 0, desktop.height > 0 else { return }
+        let point = virtualCursor ?? CGPoint(x: desktop.width / 2, y: desktop.height / 2)
+        let delta = Int16(clamping: notches)
+        if horizontal {
+            onPointer?(.horizontalWheel(delta: delta), point)
+        } else {
+            onPointer?(.wheel(delta: delta), point)
+        }
+    }
+
     /// Khi đã phóng to, vuốt kéo ảnh đi theo hướng ngón tay thay vì gửi lệnh cuộn.
     private func handleZoomPan(_ recognizer: UIPanGestureRecognizer) {
         guard !isPinching else { return }
@@ -331,5 +347,15 @@ public final class RemoteScreenImageView: UIImageView {
     private func applyTransform() {
         transform = CGAffineTransform(a: zoomScale, b: 0, c: 0, d: zoomScale,
                                       tx: contentOffset.x, ty: contentOffset.y)
+    }
+}
+
+extension RemoteScreenImageView: UIGestureRecognizerDelegate {
+    /// Chổm và vuốt hai ngón cùng bắt đầu từ hai ngón tay, nên phải cho phép nhận
+    /// đồng thời; handleScroll tự bỏ qua khi đang chổm để zoom không bị cuộn chen vào.
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                                  shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        (gestureRecognizer === scrollPan && other === pinch)
+            || (gestureRecognizer === pinch && other === scrollPan)
     }
 }

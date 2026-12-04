@@ -47,6 +47,16 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
     private let logButton = UIButton(type: .system)
     private let pointerModeButton = UIButton(type: .system)
     private let keepAliveButton = UIButton(type: .system)
+    /// Một nút duy nhất: đang rảnh thì «Kết nối», đang có phiên thì «Ngắt».
+    private let connectToggleButton = UIButton(type: .system)
+    private let keyboardButton = UIButton(type: .system)
+    private let chatButton = UIButton(type: .system)
+    /// Thanh cuộn dọc bên phải và thanh cuộn ngang dưới khung hình.
+    private let scrollStripVertical = UIView()
+    private let scrollStripHorizontal = UIView()
+    private var verticalScrollAccum: CGFloat = 0
+    private var horizontalScrollAccum: CGFloat = 0
+    private static let scrollPointsPerNotch: CGFloat = 36
     /// Danh sách máy đã lưu dạng dropdown ngay trong thanh nhập nhanh.
     private let savedServersButton = UIButton(type: .system)
     private let joystick = RemoteJoystickView(frame: CGRect(x: 0, y: 0, width: 120, height: 120))
@@ -135,12 +145,14 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         [connectButton, dictionaryButton].forEach { ViewerTheme.styleButton($0, primary: $0 === connectButton) }
         [disconnectButton, reconnectButton].forEach { ViewerTheme.styleButton($0) }
         [requestControlButton, fullscreenButton, fitButton, toolsButton,
-         logButton, pointerModeButton, keepAliveButton].forEach {
+         logButton, pointerModeButton, keepAliveButton,
+         connectToggleButton, keyboardButton, chatButton].forEach {
             ViewerTheme.styleToolButton($0)
         }
         ViewerTheme.styleToolButton(savedServersButton)
         [reconnectButton, requestControlButton, fullscreenButton, fitButton,
-         toolsButton, logButton, pointerModeButton, keepAliveButton].forEach { button in
+         toolsButton, logButton, pointerModeButton, keepAliveButton,
+         connectToggleButton, keyboardButton, chatButton].forEach { button in
             button.titleLabel?.font = .systemFont(ofSize: 11, weight: .semibold)
             button.titleLabel?.numberOfLines = 1
             button.titleLabel?.lineBreakMode = .byTruncatingTail
@@ -214,12 +226,12 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         passwordField.accessibilityIdentifier = "session-password"
 
         configureButton(connectButton, title: "Kết nối", identifier: "connect",
-                        action: #selector(connectTapped), icon: "link")
+                        action: #selector(connectToggleTapped), icon: "link")
         configureButton(disconnectButton, title: "Ngắt", identifier: "disconnect",
                         action: #selector(disconnectTapped), icon: "xmark.circle")
         configureButton(reconnectButton, title: "Nối lại", identifier: "remote-tool-reconnect",
                         action: #selector(reconnectTapped), icon: "arrow.clockwise")
-        disconnectButton.isEnabled = false
+        disconnectButton.isHidden = true
         reconnectButton.isEnabled = false
         configureButton(dictionaryButton, title: "Từ điển", identifier: "choose-dictionary",
                         action: #selector(chooseDictionaryTapped), icon: "book")
@@ -250,6 +262,12 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
                         action: #selector(pointerModeTapped), icon: "cursorarrow")
         configureButton(keepAliveButton, title: "Bật", identifier: "remote-tool-keep-alive",
                         action: #selector(keepAliveTapped), icon: "bolt.fill")
+        configureButton(connectToggleButton, title: "Kết nối", identifier: "remote-tool-connect-toggle",
+                        action: #selector(connectToggleTapped), icon: "link")
+        configureButton(keyboardButton, title: "Bàn phím", identifier: "remote-tool-keyboard",
+                        action: #selector(keyboardTapped), icon: "keyboard")
+        configureButton(chatButton, title: "Chat", identifier: "remote-tool-chat",
+                        action: #selector(chatTapped), icon: "bubble.left.and.bubble.right")
 
         logView.isEditable = false
         logView.isSelectable = true
@@ -279,7 +297,6 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         actionRow.spacing = 10
         actionRow.distribution = .fillEqually
         actionRow.addArrangedSubview(connectButton)
-        actionRow.addArrangedSubview(disconnectButton)
         actionRow.addArrangedSubview(dictionaryButton)
 
         let connectInner = UIStackView(arrangedSubviews: [fieldsStack, actionRow])
@@ -297,15 +314,15 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
             savedServersButton.heightAnchor.constraint(equalToConstant: 34)
         ])
 
-        let toolButtons = [reconnectButton, requestControlButton, fullscreenButton,
-                           fitButton, toolsButton, logButton, pointerModeButton, keepAliveButton]
+        // Năm nút chính + nút «Công cụ» gom phần còn lại; ba cột, hai hàng.
+        let toolButtons = [connectToggleButton, keyboardButton, chatButton,
+                           pointerModeButton, fullscreenButton, toolsButton]
         toolbarGrid.axis = .vertical
         toolbarGrid.spacing = 8
         toolbarGrid.distribution = .fillEqually
         toolbarGrid.translatesAutoresizingMaskIntoConstraints = false
         toolbarGrid.accessibilityIdentifier = "remote-tool-bar"
-        // Hai hàng 4 nút: vừa màn hình dọc, không phải vuốt ngang để tìm nút.
-        let columnCount = 4
+        let columnCount = 3
         for start in stride(from: 0, to: toolButtons.count, by: columnCount) {
             let end = min(start + columnCount, toolButtons.count)
             let row = UIStackView(arrangedSubviews: Array(toolButtons[start..<end]))
@@ -338,6 +355,7 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         joystick.translatesAutoresizingMaskIntoConstraints = false
         screenContainer.addSubview(joystick)
         screenContainer.translatesAutoresizingMaskIntoConstraints = false
+        buildScrollStrips()
 
         view.addSubview(contentStack)
         view.addSubview(screenContainer)
@@ -373,8 +391,74 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
             joystick.trailingAnchor.constraint(equalTo: screenContainer.trailingAnchor, constant: -12),
             joystick.bottomAnchor.constraint(equalTo: screenContainer.bottomAnchor, constant: -12),
             joystick.widthAnchor.constraint(equalToConstant: 120),
-            joystick.heightAnchor.constraint(equalToConstant: 120)
+            joystick.heightAnchor.constraint(equalToConstant: 120),
+            scrollStripVertical.trailingAnchor.constraint(equalTo: screenContainer.trailingAnchor, constant: -8),
+            scrollStripVertical.centerYAnchor.constraint(equalTo: screenContainer.centerYAnchor, constant: -34),
+            scrollStripVertical.widthAnchor.constraint(equalToConstant: 30),
+            scrollStripVertical.heightAnchor.constraint(equalToConstant: 140),
+            scrollStripHorizontal.centerXAnchor.constraint(equalTo: screenContainer.centerXAnchor),
+            scrollStripHorizontal.bottomAnchor.constraint(equalTo: screenContainer.bottomAnchor, constant: -8),
+            scrollStripHorizontal.widthAnchor.constraint(equalToConstant: 150),
+            scrollStripHorizontal.heightAnchor.constraint(equalToConstant: 30)
         ])
+    }
+
+    /// Hai thanh cuộn mờ đặt đè lên khung hình: kéo dọc/ngang để gửi lệnh cuộn
+    /// sang Windows. Đây là cách cuộn chắc chắn, không phụ thuộc cử chỉ hai ngón.
+    private func buildScrollStrips() {
+        let strips: [(UIView, String, String, String)] = [
+            (scrollStripVertical, "arrow.up.and.down", "remote-scroll-vertical", "Thanh cuộn dọc"),
+            (scrollStripHorizontal, "arrow.left.and.right", "remote-scroll-horizontal", "Thanh cuộn ngang")
+        ]
+        for (strip, symbol, identifier, label) in strips {
+            strip.translatesAutoresizingMaskIntoConstraints = false
+            strip.backgroundColor = UIColor.white.withAlphaComponent(0.14)
+            strip.layer.cornerRadius = 12
+            strip.layer.borderWidth = 1
+            strip.layer.borderColor = UIColor.white.withAlphaComponent(0.3).cgColor
+            strip.accessibilityIdentifier = identifier
+            strip.accessibilityLabel = label
+            strip.accessibilityHint = "Kéo để cuộn màn hình Windows"
+            strip.isAccessibilityElement = true
+            strip.isHidden = true
+            let grabber = UIImageView(image: UIImage(systemName: symbol))
+            grabber.tintColor = UIColor.white.withAlphaComponent(0.85)
+            grabber.contentMode = .center
+            grabber.isUserInteractionEnabled = false
+            strip.addSubview(grabber)
+            grabber.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                grabber.centerXAnchor.constraint(equalTo: strip.centerXAnchor),
+                grabber.centerYAnchor.constraint(equalTo: strip.centerYAnchor)
+            ])
+            strip.addGestureRecognizer(UIPanGestureRecognizer(target: self,
+                                                             action: #selector(handleScrollStrip(_:))))
+            screenContainer.addSubview(strip)
+        }
+    }
+
+    @objc private func handleScrollStrip(_ recognizer: UIPanGestureRecognizer) {
+        let horizontal = recognizer.view === scrollStripHorizontal
+        switch recognizer.state {
+        case .began:
+            verticalScrollAccum = 0
+            horizontalScrollAccum = 0
+            recognizer.setTranslation(.zero, in: recognizer.view)
+        case .changed:
+            let translation = recognizer.translation(in: recognizer.view)
+            recognizer.setTranslation(.zero, in: recognizer.view)
+            let step = horizontal ? translation.x : translation.y
+            var accum = (horizontal ? horizontalScrollAccum : verticalScrollAccum) + step
+            let notches = (accum / Self.scrollPointsPerNotch).rounded(.towardZero)
+            if notches != 0 {
+                accum -= notches * Self.scrollPointsPerNotch
+                screenView.sendScroll(notches: Int(notches), horizontal: horizontal)
+            }
+            if horizontal { horizontalScrollAccum = accum } else { verticalScrollAccum = accum }
+        default:
+            verticalScrollAccum = 0
+            horizontalScrollAccum = 0
+        }
     }
 
     private func applyLayoutMode() {
@@ -432,11 +516,15 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
             guard let self else { return }
             self.currentState = state
             self.updateStatusPill()
-            let active = state == .connected
             let busy = state != .idle
-            self.connectButton.isEnabled = !busy
-            self.disconnectButton.isEnabled = busy
+            // Nút chung luôn bấm được: đang rảnh thì kết nối, đang có phiên thì ngắt.
+            self.connectButton.isEnabled = state != .connecting
             self.reconnectButton.isEnabled = state != .idle
+            self.updateConnectToggle()
+            // Thanh cuộn chỉ hiện khi đã có phiên, để không che khung hình lúc rảnh.
+            let showScroll = state == .connected
+            self.scrollStripVertical.isHidden = !showScroll
+            self.scrollStripHorizontal.isHidden = !showScroll
             self.idField.isEnabled = !busy
             self.passwordField.isEnabled = !busy
             if state == .connected, let credentials = self.pendingCredentials {
@@ -612,6 +700,47 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
     @objc private func reconnectTapped() {
         suppressAutoReconnect = false
         Task { await controller.reconnect() }
+    }
+
+    /// Một nút duy nhất: chưa có phiên thì kết nối, đang có phiên thì ngắt hẳn.
+    @objc private func connectToggleTapped() {
+        if currentState == .idle {
+            connectTapped()
+        } else {
+            disconnectTapped()
+        }
+    }
+
+    private func updateConnectToggle() {
+        let active = currentState != .idle
+        let title = active ? "Ngắt" : "Kết nối"
+        let icon = active ? "xmark.circle" : "link"
+        let label = active ? "Ngắt kết nối" : "Kết nối"
+        for button in [connectToggleButton, connectButton] {
+            button.setTitle(title, for: .normal)
+            button.setImage(UIImage(systemName: icon), for: .normal)
+            button.accessibilityLabel = label
+        }
+    }
+
+    @objc private func keyboardTapped() {
+        guard currentState == .connected else {
+            appendLog("Chưa kết nối — hãy kết nối máy Windows trước khi gửi phím.")
+            return
+        }
+        promptText(title: "Bàn phím", placeholder: "Ký tự cần gửi") { [weak self] text in
+            Task { await self?.controller.sendKeyboardText(text) }
+        }
+    }
+
+    @objc private func chatTapped() {
+        guard currentState == .connected else {
+            appendLog("Chưa kết nối — hãy kết nối máy Windows trước khi chat.")
+            return
+        }
+        promptText(title: "Chat", placeholder: "Nội dung chat") { [weak self] text in
+            Task { await self?.controller.sendChat(text) }
+        }
     }
 
     @objc private func requestControlTapped() {
@@ -795,6 +924,13 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
 
         sheet.addAction(UIAlertAction(title: "Kết nối lại", style: .default) { [weak self] _ in
             self?.reconnectTapped()
+        })
+        sheet.addAction(UIAlertAction(title: "Khớp khung hình", style: .default) { [weak self] _ in
+            self?.fitTapped()
+        })
+        sheet.addAction(UIAlertAction(title: logVisible ? "Ẩn nhật ký" : "Hiện nhật ký",
+                                      style: .default) { [weak self] _ in
+            self?.logTapped()
         })
         sheet.addAction(UIAlertAction(title: "Chế độ chuột", style: .default) { [weak self] _ in
             self?.pointerModeTapped()

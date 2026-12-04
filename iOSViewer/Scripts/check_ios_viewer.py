@@ -125,6 +125,14 @@ for needle in ("remote-tool-pointer-mode", "remote-tool-connections", "remote-to
 for needle in ("UIImage(systemName: icon)", "numberOfLines = 1", "imageEdgeInsets",
                "accessibilityLabel = \"Toàn màn hình\"", "accessibilityLabel = \"Chế độ chuột:"):
     check(needle in uikit, f"Giao diện UIKit thiếu nút biểu tượng/nhãn một dòng: {needle}")
+# Thanh công cụ gọn: một nút kết nối/ngắt, bàn phím, chat, chế độ, toàn màn hình, công cụ.
+for needle in ("remote-tool-connect-toggle", "remote-tool-keyboard", "remote-tool-chat",
+               "connectToggleTapped", "updateConnectToggle", "let columnCount = 3"):
+    check(needle in uikit, f"Thanh công cụ gọn thiếu {needle}")
+# Cuộn bằng thanh cuộn trên khung hình.
+for needle in ("remote-scroll-vertical", "remote-scroll-horizontal", "handleScrollStrip",
+               "sendScroll", "scrollPointsPerNotch"):
+    check(needle in uikit, f"Cơ chế cuộn thiếu {needle}")
 pasteable = read(IOS / "Sources/iOSViewerKit/PasteableTextField.swift")
 for needle in ("PasteableTextField", "canPerformAction", "UIResponderStandardEditActions.paste",
                "UIResponderStandardEditActions.copy", "ClipboardReader", "ClipboardReadResult",
@@ -143,7 +151,8 @@ check("ViewerTheme" in uikit, "Giao diện UIKit chưa áp dụng ViewerTheme")
 view = read(IOS / "Sources/iOSViewerKit/RemoteScreenImageView.swift")
 for needle in ("UIImageView", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPanGestureRecognizer",
                "wheel(delta:", "horizontalWheel", "remotePoint", "UIPinchGestureRecognizer", "zoomScale",
-               "zoomIn", "zoomOut", "resetZoom", "pinchAnchor", "handleZoomPan"):
+               "zoomIn", "zoomOut", "resetZoom", "pinchAnchor", "handleZoomPan",
+               "sendScroll", "shouldRecognizeSimultaneouslyWith"):
     check(needle in view, f"Chế độ xem màn hình thiếu {needle}")
 for needle in ("RemotePointerMode", "virtualCursor", "moveVirtualCursor", "viewPoint(fromDesktop"):
     check(needle in view, f"Chế độ xem màn hình thiếu cơ chế con trỏ ảo: {needle}")

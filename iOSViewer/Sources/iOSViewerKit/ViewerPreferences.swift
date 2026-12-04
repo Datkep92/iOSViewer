@@ -94,13 +94,13 @@ public enum ConnectionStore {
 
 public enum ViewerSettings {
     private static let defaults = UserDefaults.standard
-    private static let modeKey = "iOSViewer.pointerMode.v1"
+    private static let modeKey = "iOSViewer.pointerMode.v2"
     private static let backgroundKey = "iOSViewer.keepConnectionInBackground.v1"
 
     public static var pointerMode: RemotePointerMode {
         get {
             guard let raw = defaults.string(forKey: modeKey),
-                  let mode = RemotePointerMode(rawValue: raw) else { return .absolute }
+                  let mode = RemotePointerMode(rawValue: raw) else { return .trackpad }
             return mode
         }
         set { defaults.set(newValue.rawValue, forKey: modeKey) }
