@@ -96,6 +96,7 @@ public enum ViewerSettings {
     private static let defaults = UserDefaults.standard
     private static let modeKey = "iOSViewer.pointerMode.v2"
     private static let backgroundKey = "iOSViewer.keepConnectionInBackground.v1"
+    private static let oneFingerScrollKey = "iOSViewer.scrollWithOneFinger.v1"
 
     public static var pointerMode: RemotePointerMode {
         get {
@@ -104,6 +105,13 @@ public enum ViewerSettings {
             return mode
         }
         set { defaults.set(newValue.rawValue, forKey: modeKey) }
+    }
+
+    /// Cuộn bằng một ngón ở chế độ bàn rê: giữ con trỏ tại chỗ và kéo lên/xuống để cuộn,
+    /// dùng khi con trỏ đang nằm trên vùng có thanh cuộn của Windows.
+    public static var scrollWithOneFinger: Bool {
+        get { defaults.bool(forKey: oneFingerScrollKey) }
+        set { defaults.set(newValue, forKey: oneFingerScrollKey) }
     }
 
     /// Bật theo mặc định để đúng nhu cầu chuyển ứng dụng mà không mất kết nối.

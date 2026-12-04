@@ -785,6 +785,7 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
     private func applyPointerMode() {
         let mode = ViewerSettings.pointerMode
         screenView.mode = mode
+        screenView.oneFingerScroll = ViewerSettings.scrollWithOneFinger
         joystick.isHidden = mode != .joystick
         let title = mode.shortTitle
         pointerModeButton.setTitle(title, for: .normal)
@@ -934,6 +935,17 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         })
         sheet.addAction(UIAlertAction(title: "Chế độ chuột", style: .default) { [weak self] _ in
             self?.pointerModeTapped()
+        })
+        let oneFingerTitle = ViewerSettings.scrollWithOneFinger
+            ? "Cuộn một ngón: Tắt" : "Cuộn một ngón: Bật"
+        sheet.addAction(UIAlertAction(title: oneFingerTitle, style: .default) { [weak self] _ in
+            guard let self else { return }
+            let enabled = !ViewerSettings.scrollWithOneFinger
+            ViewerSettings.scrollWithOneFinger = enabled
+            self.applyPointerMode()
+            self.appendLog(enabled
+                ? "Cuộn một ngón: Bật — giữ con trỏ trên thanh cuộn rồi kéo lên/xuống."
+                : "Cuộn một ngón: Tắt — kéo một ngón để di chuyển con trỏ.")
         })
         sheet.addAction(UIAlertAction(title: "Danh sách máy đã lưu", style: .default) { [weak self] _ in
             self?.connectionsTapped()

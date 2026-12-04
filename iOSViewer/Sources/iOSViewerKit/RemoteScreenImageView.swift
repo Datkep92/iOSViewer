@@ -15,6 +15,8 @@ public final class RemoteScreenImageView: UIImageView {
         didSet { virtualCursor = nil; updateCursorOverlay() }
     }
     public private(set) var zoomScale: CGFloat = 1
+    /// Bật: ở chế độ bàn rê, kéo một ngón để cuộn tại vị trí con trỏ thay vì di chuyển con trỏ.
+    public var oneFingerScroll = false
 
     private let singleTap = UITapGestureRecognizer()
     private let doubleTap = UITapGestureRecognizer()
@@ -33,6 +35,10 @@ public final class RemoteScreenImageView: UIImageView {
     private var pinchStartOffset = CGPoint.zero
     private var isPinching = false
     private var lastZoomPanTranslation: CGPoint = .zero
+    /// Độ dời còn dư của cử chỉ cuộn, để mỗi 36 điểm mới gửi một nấc.
+    private var scrollAccum: CGPoint = .zero
+    /// Tỉ lệ chổm hiện tại; dùng để phân biệt vuốt hai ngón với chổm.
+    private var currentPinchScale: CGFloat = 1
     private static let pointsPerWheelNotch: CGFloat = 36
     private static let minimumZoom: CGFloat = 1
     private static let maximumZoom: CGFloat = 4
@@ -211,31 +217,61 @@ public final class RemoteScreenImageView: UIImageView {
                 let delta = CGPoint(x: translation.x - lastTrackpadTranslation.x,
                                     y: translation.y - lastTrackpadTranslation.y)
                 lastTrackpadTranslation = translation
-                moveVirtualCursor(by: delta)
+                if oneFingerScroll, let point = virtualCursor {
+                    // Bật «Cuộn một ngón»: giữ nguyên con trỏ (đang đặt trên thanh
+                    // cuộn của Windows) và kéo lên/xuống để cuộn tại chỗ.
+                    sendScrollSteps(dx: delta.x, dy: delta.y, point: point)
+                } else {
+                    moveVirtualCursor(by: delta)
+                }
             }
         default:
             lastTrackpadTranslation = .zero
+            scrollAccum = .zero
+        }
+    }
+
+    /// Cộng dồn độ dời rồi gửi từng nấc cuộn; dùng chung cho cử chỉ hai ngón và một ngón.
+    private func sendScrollSteps(dx: CGFloat, dy: CGFloat, point: CGPoint) {
+        scrollAccum.x += dx
+        scrollAccum.y += dy
+        let stepX = (scrollAccum.x / Self.pointsPerWheelNotch).rounded(.towardZero)
+        let stepY = (scrollAccum.y / Self.pointsPerWheelNotch).rounded(.towardZero)
+        if abs(stepX) > abs(stepY) {
+            guard stepX != 0 else { return }
+            scrollAccum.x -= stepX * Self.pointsPerWheelNotch
+            onPointer?(.horizontalWheel(delta: Self.wheelDelta(notches: stepX)), point)
+        } else {
+            guard stepY != 0 else { return }
+            scrollAccum.y -= stepY * Self.pointsPerWheelNotch
+            onPointer?(.wheel(delta: Self.wheelDelta(notches: stepY)), point)
         }
     }
 
     @objc private func handleScroll(_ recognizer: UIPanGestureRecognizer) {
-        guard !isPinching else { return }
+        // Chỉ coi là chổm khi hai ngón tách/khép rõ ràng; còn lại là cuộn.
+        guard !(isPinching && abs(currentPinchScale - 1) > 0.03) else { return }
         if zoomScale > 1.01 {
             handleZoomPan(recognizer)
             return
         }
-        guard recognizer.state == .changed || recognizer.state == .began || recognizer.state == .ended else { return }
-        let translation = recognizer.translation(in: self)
-        let stepX = translation.x / Self.pointsPerWheelNotch
-        let stepY = translation.y / Self.pointsPerWheelNotch
-        let horizontal = abs(stepX) > abs(stepY)
-        let notches = Int((horizontal ? stepX : stepY).rounded(.towardZero))
-        guard notches != 0, let point = clickPoint(for: recognizer) else { return }
-        if horizontal {
-            onPointer?(.horizontalWheel(delta: Int16(clamping: notches)), point)
-        } else {
-            onPointer?(.wheel(delta: Int16(clamping: notches)), point)
+        switch recognizer.state {
+        case .began:
+            scrollAccum = .zero
+            recognizer.setTranslation(.zero, in: self)
+        case .changed:
+            let translation = recognizer.translation(in: self)
+            recognizer.setTranslation(.zero, in: self)
+            guard let point = clickPoint(for: recognizer) else { return }
+            sendScrollSteps(dx: translation.x, dy: translation.y, point: point)
+        default:
+            scrollAccum = .zero
         }
+    }
+
+    /// Windows chỉ cuộn khi delta là bội số của 120 (WHEEL_DELTA), không phải số nấc.
+    private static func wheelDelta(notches: CGFloat) -> Int16 {
+        Int16(clamping: Int((notches * 120).rounded()))
     }
 
     /// Cuộn do thanh cuộn trên màn hình: số nấc dương là cuộn lên (giống kéo hai ngón xuống).
@@ -244,7 +280,7 @@ public final class RemoteScreenImageView: UIImageView {
         let desktop = effectiveDesktopSize
         guard desktop.width > 0, desktop.height > 0 else { return }
         let point = virtualCursor ?? CGPoint(x: desktop.width / 2, y: desktop.height / 2)
-        let delta = Int16(clamping: notches)
+        let delta = Int16(clamping: notches * 120)
         if horizontal {
             onPointer?(.horizontalWheel(delta: delta), point)
         } else {
@@ -254,7 +290,7 @@ public final class RemoteScreenImageView: UIImageView {
 
     /// Khi đã phóng to, vuốt kéo ảnh đi theo hướng ngón tay thay vì gửi lệnh cuộn.
     private func handleZoomPan(_ recognizer: UIPanGestureRecognizer) {
-        guard !isPinching else { return }
+        guard !(isPinching && abs(currentPinchScale - 1) > 0.03) else { return }
         switch recognizer.state {
         case .began:
             lastZoomPanTranslation = .zero
@@ -279,12 +315,14 @@ public final class RemoteScreenImageView: UIImageView {
         switch recognizer.state {
         case .began:
             isPinching = true
+            currentPinchScale = 1
             pinchStartScale = zoomScale
             pinchStartOffset = contentOffset
             // location(in:) là điểm trong bounds nằm dưới hai ngón; giữ đúng điểm
             // này cố định trên màn hình trong suốt cú chổm.
             pinchAnchor = recognizer.location(in: self)
         case .changed:
+            currentPinchScale = recognizer.scale
             guard let anchor = pinchAnchor else { return }
             let next = min(max(pinchStartScale * recognizer.scale,
                                Self.minimumZoom), Self.maximumZoom)
@@ -293,6 +331,7 @@ public final class RemoteScreenImageView: UIImageView {
         default:
             isPinching = false
             pinchAnchor = nil
+            currentPinchScale = 1
         }
     }
 

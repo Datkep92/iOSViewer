@@ -131,7 +131,7 @@ for needle in ("remote-tool-connect-toggle", "remote-tool-keyboard", "remote-too
     check(needle in uikit, f"Thanh công cụ gọn thiếu {needle}")
 # Cuộn bằng thanh cuộn trên khung hình.
 for needle in ("remote-scroll-vertical", "remote-scroll-horizontal", "handleScrollStrip",
-               "sendScroll", "scrollPointsPerNotch"):
+               "sendScroll", "scrollPointsPerNotch", "oneFingerScroll", "scrollWithOneFinger"):
     check(needle in uikit, f"Cơ chế cuộn thiếu {needle}")
 pasteable = read(IOS / "Sources/iOSViewerKit/PasteableTextField.swift")
 for needle in ("PasteableTextField", "canPerformAction", "UIResponderStandardEditActions.paste",
@@ -152,7 +152,8 @@ view = read(IOS / "Sources/iOSViewerKit/RemoteScreenImageView.swift")
 for needle in ("UIImageView", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPanGestureRecognizer",
                "wheel(delta:", "horizontalWheel", "remotePoint", "UIPinchGestureRecognizer", "zoomScale",
                "zoomIn", "zoomOut", "resetZoom", "pinchAnchor", "handleZoomPan",
-               "sendScroll", "shouldRecognizeSimultaneouslyWith"):
+               "sendScroll", "shouldRecognizeSimultaneouslyWith", "sendScrollSteps",
+               "wheelDelta(notches:", "WHEEL_DELTA"):
     check(needle in view, f"Chế độ xem màn hình thiếu {needle}")
 for needle in ("RemotePointerMode", "virtualCursor", "moveVirtualCursor", "viewPoint(fromDesktop"):
     check(needle in view, f"Chế độ xem màn hình thiếu cơ chế con trỏ ảo: {needle}")
