@@ -127,10 +127,12 @@ for needle in ("UIImage(systemName: icon)", "numberOfLines = 1", "imageEdgeInset
     check(needle in uikit, f"Giao diện UIKit thiếu nút biểu tượng/nhãn một dòng: {needle}")
 pasteable = read(IOS / "Sources/iOSViewerKit/PasteableTextField.swift")
 for needle in ("PasteableTextField", "canPerformAction", "UIResponderStandardEditActions.paste",
-               "UIResponderStandardEditActions.copy"):
+               "UIResponderStandardEditActions.copy", "ClipboardReader", "ClipboardReadResult",
+               "board.strings", "data(forPasteboardType", "board.items"):
     check(needle in pasteable, f"Ô nhập thiếu hỗ trợ dán/sao chép: {needle}")
 for needle in ("PasteableTextField()", "inputAccessoryView", "UIPasteboard.general.string",
-               "UIPasteControl", "pasteConfiguration", "field-paste", "field-copy",
+               "ClipboardReader.readText()", "presentPasteHelp", "openSettingsURLString",
+               "insertText(text)", "field-paste", "field-copy",
                "textFieldDidBeginEditing",
                "title = \"CNViewer\"", "headerTitle.text = \"CNViewer\""):
     check(needle in uikit, f"Giao diện UIKit thiếu dán/copy hoặc tên CNViewer: {needle}")

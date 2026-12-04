@@ -17,27 +17,14 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
     private let hostController = ViewerHostController()
     private let idField = PasteableTextField()
     private let passwordField = PasteableTextField()
-    /// Nút Dán dùng UIPasteControl của iOS 16: hệ thống dán thẳng vào ô đang
-    /// nhập mà không hỏi quyền truy cập clipboard. Trước đây ứng dụng tự đọc
-    /// UIPasteboard nên iOS 16 chặn, bấm Dán không có tác dụng.
-    private lazy var pasteControl: UIPasteControl = {
-        let configuration = UIPasteControl.Configuration()
-        configuration.displayMode = .iconOnly
-        configuration.baseForegroundColor = ViewerTheme.text
-        configuration.baseBackgroundColor = .clear
-        let control = UIPasteControl(configuration: configuration)
-        control.accessibilityIdentifier = "field-paste"
-        control.accessibilityLabel = "Dán"
-        control.translatesAutoresizingMaskIntoConstraints = false
-        control.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        control.heightAnchor.constraint(equalToConstant: 36).isActive = true
-        return control
-    }()
-
     /// Nút Dán/Sao chép nằm ngay trên bàn phím, dùng biểu tượng để mỗi nút chỉ chiếm một dòng.
     private lazy var fieldAccessory: UIToolbar = {
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
         bar.sizeToFit()
+        let paste = UIBarButtonItem(image: UIImage(systemName: "doc.on.clipboard"),
+                                    style: .plain, target: self, action: #selector(pasteTapped))
+        paste.accessibilityIdentifier = "field-paste"
+        paste.accessibilityLabel = "Dán"
         let copy = UIBarButtonItem(image: UIImage(systemName: "doc.on.doc"),
                                    style: .plain, target: self, action: #selector(copyTapped))
         copy.accessibilityIdentifier = "field-copy"
@@ -45,7 +32,7 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         let done = UIBarButtonItem(barButtonSystemItem: .done, target: self,
                                    action: #selector(fieldDoneTapped))
         done.accessibilityLabel = "Xong"
-        bar.items = [UIBarButtonItem(customView: pasteControl), copy, .flexibleSpace(), done]
+        bar.items = [paste, copy, .flexibleSpace(), done]
         return bar
     }()
     private weak var activeField: UITextField?
@@ -225,13 +212,6 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
         passwordField.delegate = self
         passwordField.inputAccessoryView = fieldAccessory
         passwordField.accessibilityIdentifier = "session-password"
-
-        // Ô nhập chỉ nhận văn bản khi dán, để nút Dán của hệ thống (và menu giữ lâu)
-        // chuyển đúng nội dung vào ô mà không hỏi quyền clipboard.
-        let pasteTypes = [UTType.plainText.identifier, UTType.utf8PlainText.identifier,
-                          UTType.utf16PlainText.identifier, UTType.text.identifier]
-        idField.pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: pasteTypes)
-        passwordField.pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: pasteTypes)
 
         configureButton(connectButton, title: "Kết nối", identifier: "connect",
                         action: #selector(connectTapped), icon: "link")
@@ -535,8 +515,6 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
 
     public func textFieldDidBeginEditing(_ textField: UITextField) {
         activeField = textField
-        // Nút Dán của iOS 16 dán vào đúng ô đang nhập.
-        pasteControl.target = textField
     }
 
     public func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -547,6 +525,43 @@ public final class iOSViewerRootViewController: UIViewController, UITextFieldDel
             connectTapped()
         }
         return true
+    }
+
+    /// Dán vào ô đang nhập. Đọc bộ nhớ tạm bằng nhiều đường (xem ClipboardReader)
+    /// vì iOS 16 có thể chặn ứng dụng đọc bộ nhớ tạm; khi không đọc được thì nói
+    /// rõ lý do ra nhật ký và một hộp thoại, thay vì im lặng như trước.
+    @objc private func pasteTapped() {
+        let field = activeField ?? idField
+        field.becomeFirstResponder()
+        activeField = field
+        let result = ClipboardReader.readText()
+        guard let text = result.text else {
+            appendLog("Dán không được: \(result.detail).")
+            presentPasteHelp(detail: result.detail)
+            return
+        }
+        field.insertText(text)
+        let which = field === idField ? "ID" : "mật khẩu"
+        appendLog("Đã dán \(text.count) ký tự vào ô \(which) (\(result.detail)).")
+    }
+
+    private func presentPasteHelp(detail: String) {
+        let message = """
+        CNViewer không đọc được nội dung trong bộ nhớ tạm: \(detail).
+
+        Cách xử: mở Cài đặt › CNViewer, đặt «Dán từ ứng dụng khác» thành «Cho phép»; \
+        nếu đang dùng ứng dụng quản lý clipboard (CopyVault, Hammer It…) thì tạm tắt \
+        nó rồi thử lại. Nội dung vẫn có thể gõ tay hoặc dán bằng menu giữ lâu.
+        """
+        let alert = UIAlertController(title: "Không dán được", message: message,
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Mở Cài đặt", style: .default) { _ in
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
+        })
+        alert.addAction(UIAlertAction(title: "Đóng", style: .cancel, handler: nil))
+        present(alert, animated: true, completion: nil)
     }
 
     @objc private func copyTapped() {
